@@ -52,8 +52,9 @@ jobs:
           crate_version="$(cargo metadata --locked --no-deps --format-version 1 \
             | jq -r '.packages[] | select(.name == "erika") | .version')"
           [[ "$crate_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "$GITHUB_REF_TYPE" == tag && "v${crate_version}" != "$GITHUB_REF_NAME" ]]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match Cargo version ${crate_version}." >&2
+          tag_base="${GITHUB_REF_NAME%%+*}"
+          if [[ "$GITHUB_REF_TYPE" == tag && "v${crate_version}" != "$tag_base" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} (base ${tag_base}) does not match Cargo version ${crate_version}." >&2
             exit 1
           fi
           echo "version=$crate_version" >> "$GITHUB_OUTPUT"
@@ -71,10 +72,10 @@ jobs:
         include:
           - arch: arm64
             target: aarch64-apple-darwin
-            runner: xcode-27
+            runner: macos-26
           - arch: x64
             target: x86_64-apple-darwin
-            runner: xcode-27
+            runner: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -115,7 +116,7 @@ jobs:
   macos-universal:
     name: macOS universal
     needs: macos
-    runs-on: xcode-27
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -145,7 +146,7 @@ jobs:
   ios-slices:
     name: iOS ${{ matrix.target }}
     needs: version
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -202,7 +203,7 @@ jobs:
   ios:
     name: iOS (XCFramework)
     needs: ios-slices
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -235,7 +236,7 @@ jobs:
   tvos-slices:
     name: tvOS ${{ matrix.target }}
     needs: version
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -292,7 +293,7 @@ jobs:
   tvos:
     name: tvOS (XCFramework)
     needs: tvos-slices
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -801,6 +802,7 @@ jobs:
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '+') }}
           files: |
             artifacts/**/*.zip
             SHA256SUMS
